@@ -1,0 +1,51 @@
+# Periodically visit the public Streamlit Community Cloud app with a real
+# headless browser. Plain HTTP pings are not enough: Streamlit serves a static
+# shell until JavaScript opens a WebSocket session.
+#
+# This does NOT guarantee the app stays awake forever — it only reduces the
+# chance a recruiter lands on the sleep screen by creating real visits before
+# the ~12 hour inactivity window.
+#
+# Limitations:
+# - GitHub scheduled workflows are best-effort and can be delayed.
+# - Public-repo scheduled workflows may be disabled after ~60 days without repo activity.
+# - Streamlit platform behaviour can change; verify by visiting the app after idle periods.
+
+name: Keep Streamlit awake
+
+on:
+  schedule:
+    # Every 6 hours — well under the documented 12-hour hibernation window.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: keep-streamlit-awake
+  cancel-in-progress: false
+
+jobs:
+  visit-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright (CI-only; not an app dependency)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "playwright==1.49.1"
+          python -m playwright install --with-deps chromium
+
+      - name: Visit Streamlit app and wake if sleeping
+        run: |
+          python scripts/keep_streamlit_awake.py \
+            --url "https://satellite-thermal-analysis.streamlit.app/" \
+            --load-timeout 120 \
+            --ready-timeout 180 \
+            --hold-seconds 45
